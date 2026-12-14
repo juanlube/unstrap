@@ -87,19 +87,11 @@ class HealthConnectExporter(
 
     /** Every record of [type] in [range] that OpenStrap wrote, a page at a time. */
     private suspend fun <T : Record> readAll(type: KClass<T>, range: TimeRangeFilter): List<T> {
-        val out = mutableListOf<T>()
-        var page: String? = null
-        do {
+        return readHealthConnectPages { page ->
             val request = ReadRecordsRequest(type, range, setOf(DataOrigin(context.packageName)), pageSize = 1000, pageToken = page)
             val response = client.readRecords(request)
-            out += response.records
-            // Older standalone Health Connect providers can return an empty token at the end.
-            // Treat it as terminal rather than repeatedly requesting the first page and exhausting quota.
-            val next = response.pageToken?.takeIf { it.isNotEmpty() }
-            check(next == null || next != page) { "Health Connect returned a repeated pagination token" }
-            page = next
-        } while (page != null)
-        return out
+            response.records to response.pageToken
+        }
     }
 
     val permissions = setOf(
@@ -775,3 +767,18 @@ private const val STRAP_WORKOUT_PREFIX = "openstrap:strapworkout:"
 
 /** A resting heart rate record's date where it was written, by its own offset, or null without one. */
 private fun dateOf(r: RestingHeartRateRecord): java.time.LocalDate? = r.zoneOffset?.let { r.time.atOffset(it).toLocalDate() }
+
+/** Empty tokens end legacy-provider pagination; cycles fail before another request or any stale-record deletion. */
+internal suspend fun <T> readHealthConnectPages(fetch: suspend (String?) -> Pair<List<T>, String?>): List<T> {
+    val records = mutableListOf<T>()
+    val seen = mutableSetOf<String>()
+    var page: String? = null
+    do {
+        val (items, token) = fetch(page)
+        records += items
+        val next = token?.takeIf { it.isNotEmpty() }
+        check(next == null || seen.add(next)) { "Health Connect returned a repeated pagination token" }
+        page = next
+    } while (page != null)
+    return records
+}
