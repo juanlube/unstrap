@@ -93,7 +93,11 @@ class HealthConnectExporter(
             val request = ReadRecordsRequest(type, range, setOf(DataOrigin(context.packageName)), pageSize = 1000, pageToken = page)
             val response = client.readRecords(request)
             out += response.records
-            page = response.pageToken
+            // Older standalone Health Connect providers can return an empty token at the end.
+            // Treat it as terminal rather than repeatedly requesting the first page and exhausting quota.
+            val next = response.pageToken?.takeIf { it.isNotEmpty() }
+            check(next == null || next != page) { "Health Connect returned a repeated pagination token" }
+            page = next
         } while (page != null)
         return out
     }
