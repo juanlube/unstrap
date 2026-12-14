@@ -160,12 +160,12 @@ class HealthConnectAutoSync(
 
     /** Writes the recent days ([AutoHealthConnect.range]); from [HealthConnectWorker]. */
     suspend fun syncRecent(): Result<Unit> = guarded("recent days") {
-            val now = System.currentTimeMillis() / 1000
-            val (from, to) = AutoHealthConnect.range(now, settings.healthConnectAuto.first().lastSynced)
-            val n = exporter.export(from, to)
-            settings.setHealthConnectSynced(now)
-            Log.i(TAG, "health connect: auto sync wrote $n records")
-        }
+        val now = System.currentTimeMillis() / 1000
+        val (from, to) = AutoHealthConnect.range(now, settings.healthConnectAuto.first().lastSynced)
+        val n = exporter.export(from, to)
+        settings.setHealthConnectSynced(now)
+        Log.i(TAG, "health connect: auto sync wrote $n records")
+    }
 
     /**
      * The user turned auto sync on, with the permissions granted: the last 30 days are written at once, and only when
@@ -198,7 +198,7 @@ class HealthConnectAutoSync(
 
     /** Runs [write] while enabled; preserves the outcome for the worker, and cancellation still propagates. */
     private suspend fun guarded(what: String, write: suspend () -> Unit): Result<Unit> =
-        catching {
+        catching<Unit> {
             if (check()) write()
         }.onFailure { e ->
             if (e is SecurityException) {
@@ -222,7 +222,6 @@ class HealthConnectWorker(context: Context, params: WorkerParameters) : Coroutin
         val error = (applicationContext as OpenStrapApp).container.autoHealthConnect.syncRecent().exceptionOrNull()
             ?: return Result.success()
         return when {
-            error is SecurityException -> Result.failure()
             AutoHealthConnect.shouldRetry(error, runAttemptCount) -> Result.retry()
             else -> Result.failure()
         }
