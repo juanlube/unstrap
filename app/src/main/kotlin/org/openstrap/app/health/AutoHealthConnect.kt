@@ -118,7 +118,7 @@ class HealthConnectAutoSync(
                 WORK, ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<HealthConnectWorker>()
                     .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, GAP_MS, TimeUnit.MILLISECONDS)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, AutoHealthConnect.GAP_MS, TimeUnit.MILLISECONDS)
                     .build(),
             )
         }.onFailure { Log.w(TAG, "health connect: auto sync not queued: $it") }
