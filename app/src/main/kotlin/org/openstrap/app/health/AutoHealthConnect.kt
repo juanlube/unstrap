@@ -2,6 +2,7 @@ package org.openstrap.app.health
 
 import android.content.Context
 import android.util.Log
+import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -32,6 +33,20 @@ object AutoHealthConnect {
 
     /** And writes at most this often, however often the strap syncs. */
     const val GAP_MS = 15 * 60_000L
+
+    /** Bound quota retries; WorkManager waits 15, 30, then 60 minutes. */
+    const val MAX_QUOTA_RETRIES = 3
+
+    internal fun isRateLimited(error: Throwable): Boolean =
+        generateSequence(error) { it.cause }.take(8).any {
+            val message = it.message.orEmpty()
+            message.contains("rate limited", ignoreCase = true) ||
+                message.contains("rate limit", ignoreCase = true) ||
+                message.contains("quota has been exceeded", ignoreCase = true)
+        }
+
+    internal fun shouldRetry(error: Throwable, attempt: Int): Boolean =
+        attempt < MAX_QUOTA_RETRIES && isRateLimited(error)
 
     /**
      * What to write at [now] (epoch seconds): the last [RECENT_S], reaching back to [RECENT_S] before the last write
@@ -101,7 +116,10 @@ class HealthConnectAutoSync(
             // KEEP: a write already waiting reads the database when it runs, so it covers this sync too.
             WorkManager.getInstance(context).enqueueUniqueWork(
                 WORK, ExistingWorkPolicy.KEEP,
-                OneTimeWorkRequestBuilder<HealthConnectWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS).build(),
+                OneTimeWorkRequestBuilder<HealthConnectWorker>()
+                    .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, GAP_MS, TimeUnit.MILLISECONDS)
+                    .build(),
             )
         }.onFailure { Log.w(TAG, "health connect: auto sync not queued: $it") }
     }
@@ -141,15 +159,13 @@ class HealthConnectAutoSync(
     }
 
     /** Writes the recent days ([AutoHealthConnect.range]); from [HealthConnectWorker]. */
-    suspend fun syncRecent() {
-        guarded("recent days") {
+    suspend fun syncRecent(): Result<Unit> = guarded("recent days") {
             val now = System.currentTimeMillis() / 1000
             val (from, to) = AutoHealthConnect.range(now, settings.healthConnectAuto.first().lastSynced)
             val n = exporter.export(from, to)
             settings.setHealthConnectSynced(now)
             Log.i(TAG, "health connect: auto sync wrote $n records")
         }
-    }
 
     /**
      * The user turned auto sync on, with the permissions granted: the last 30 days are written at once, and only when
@@ -171,17 +187,17 @@ class HealthConnectAutoSync(
     suspend fun check(): Boolean {
         if (!settings.healthConnectAuto.first().on) return false
         val available = catching { exporter.isAvailable() }
-            .onFailure { Log.w(TAG, "health connect: availability not read: $it") }.getOrDefault(false)
+            .onFailure { Log.w(TAG, "health connect: availability not read: $it") }.getOrThrow()
         val granted = available && catching { exporter.hasPermissions() }
-            .onFailure { Log.w(TAG, "health connect: permissions not read: $it") }.getOrDefault(false)
+            .onFailure { Log.w(TAG, "health connect: permissions not read: $it") }.getOrThrow()
         val why = AutoHealthConnect.stopReason(available, granted) ?: return true
         settings.stopHealthConnectAuto(why)
         Log.i(TAG, "health connect: auto sync stopped, $why")
         return false
     }
 
-    /** Runs [write] while auto sync is on and still can; a permission taken back mid-write stops it too. Never throws. */
-    private suspend fun guarded(what: String, write: suspend () -> Unit) {
+    /** Runs [write] while enabled; preserves the outcome for the worker, and cancellation still propagates. */
+    private suspend fun guarded(what: String, write: suspend () -> Unit): Result<Unit> =
         catching {
             if (check()) write()
         }.onFailure { e ->
@@ -193,7 +209,6 @@ class HealthConnectAutoSync(
                 Log.w(TAG, "health connect: auto sync of $what failed: $e")
             }
         }
-    }
 
     companion object {
         private const val TAG = "unstrap"
@@ -201,10 +216,15 @@ class HealthConnectAutoSync(
     }
 }
 
-/** The debounced write after a sync; its result is always success, so WorkManager never retries in a loop. */
+/** Debounced write with bounded exponential backoff for provider quota failures. */
 class HealthConnectWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        (applicationContext as OpenStrapApp).container.autoHealthConnect.syncRecent()
-        return Result.success()
+        val error = (applicationContext as OpenStrapApp).container.autoHealthConnect.syncRecent().exceptionOrNull()
+            ?: return Result.success()
+        return when {
+            error is SecurityException -> Result.failure()
+            AutoHealthConnect.shouldRetry(error, runAttemptCount) -> Result.retry()
+            else -> Result.failure()
+        }
     }
 }
