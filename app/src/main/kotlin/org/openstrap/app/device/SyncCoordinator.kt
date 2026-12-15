@@ -143,9 +143,8 @@ internal class SyncCoordinator(
             log("sync: scheduled target ${interval.minutes} min")
             while (true) {
                 delay(SCHEDULE_CHECK_MS)
-                if (link.activeSession !== session) continue
-                if (running || workoutActive() || firmwareUpdating.value) continue
-                if (scheduledDue(interval)) {
+                val available = link.activeSession === session && !running && !workoutActive() && !firmwareUpdating.value
+                if (available && scheduledDue(interval)) {
                     log("sync: scheduled history due")
                     enqueue(SyncTask.Full(SyncTask.Trigger.SCHEDULED))
                 }

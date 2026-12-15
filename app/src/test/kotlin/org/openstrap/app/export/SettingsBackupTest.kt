@@ -24,6 +24,7 @@ class SettingsBackupTest {
         "first_score_day" to 20_380L,
         "workout_sides" to "1:1,2:0",
         "buzz_pattern" to "ONE_LONG",
+        "background_sync_interval" to "THIRTY",
     )
 
     @Test fun `settings come back as they went, each in its type`() {

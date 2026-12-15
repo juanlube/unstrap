@@ -290,7 +290,10 @@ fun DeviceScreen(
         } else if (connection is ConnectionState.Disconnected || failed != null) item {
             HaloNote(stringResource(R.string.you_strap_away_note), variant = NoteVariant.Footnote)
         }
-        if (BuildConfig.APPLICATION_ID.endsWith(".dev")) item { BackgroundSyncRow(vm) }
+        if (BuildConfig.APPLICATION_ID.endsWith(".dev")) item {
+            val interval by vm.backgroundSyncInterval.collectAsStateWithLifecycle()
+            BackgroundSyncRow(interval, onChange = { vm.setBackgroundSyncInterval(it) })
+        }
         val connected = connection is ConnectionState.Connected
         // "As last read" only says something where a row has a value read from the strap.
         val anyRead = alarmsSummary(alarms) != null || healthAlertsSummary(alarms) != null
@@ -438,8 +441,7 @@ private fun KeepConnectedRow(vm: DeviceViewModel, keepConnected: KeepConnected, 
 
 /** Development build: the target is best effort, rather than a wake-up alarm. */
 @Composable
-private fun BackgroundSyncRow(vm: DeviceViewModel) {
-    val interval by vm.backgroundSyncInterval.collectAsStateWithLifecycle()
+private fun BackgroundSyncRow(interval: BackgroundSyncInterval, onChange: (BackgroundSyncInterval) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val options = BackgroundSyncInterval.entries.map { choice ->
         val minutes = choice.minutes
@@ -453,7 +455,7 @@ private fun BackgroundSyncRow(vm: DeviceViewModel) {
     if (choosing) {
         RadioSheet(
             title, options, interval.ordinal,
-            onSave = { vm.setBackgroundSyncInterval(BackgroundSyncInterval.entries[it]); choosing = false },
+            onSave = { onChange(BackgroundSyncInterval.entries[it]); choosing = false },
             onDismiss = { choosing = false },
             note = stringResource(R.string.you_strap_sync_note),
         )

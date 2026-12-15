@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import org.openstrap.app.BuildConfig
 import org.openstrap.app.R
 import org.openstrap.app.data.DayKey
 import org.openstrap.app.i18n.Strings
@@ -171,8 +170,11 @@ data class QuietHours(val on: Boolean = false, val from: Int = 22 * 60, val to: 
 }
 
 /** The app's settings. Tests keep them in a store of their own ([of]). */
-class SettingsStore private constructor(private val store: DataStore<Preferences>) {
-    constructor(context: Context) : this(context.dataStore)
+class SettingsStore private constructor(
+    private val store: DataStore<Preferences>,
+    internal val defaultBackgroundSyncInterval: BackgroundSyncInterval = BackgroundSyncInterval.ORIGINAL,
+) {
+    constructor(context: Context) : this(context.dataStore, BackgroundSyncInterval.defaultFor(context.packageName))
 
     /** [f] of the settings, only when it changes: every write re-emits the whole store, whatever key it touched. */
     private fun <T> read(f: (Preferences) -> T): Flow<T> = store.data.map(f).distinctUntilChanged()
@@ -578,7 +580,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
     private val backgroundSyncKey = stringPreferencesKey(SettingsKeys.BACKGROUND_SYNC_INTERVAL)
     val backgroundSyncInterval: Flow<BackgroundSyncInterval> = read { prefs ->
         BackgroundSyncInterval.entries.firstOrNull { it.name == prefs[backgroundSyncKey] }
-            ?: BackgroundSyncInterval.defaultFor(BuildConfig.APPLICATION_ID)
+            ?: defaultBackgroundSyncInterval
     }
 
     suspend fun setBackgroundSyncInterval(interval: BackgroundSyncInterval) {
