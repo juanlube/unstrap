@@ -102,7 +102,7 @@ class HealthConnectAutoSync(
     private val context: Context,
     private val settings: SettingsStore,
     private val exporter: HealthConnectExporter,
-    strap: StrapController,
+    private val strap: StrapController,
     /** The app's scope ([org.openstrap.app.AppContainer.appScope]): the writes outlive any screen. */
     private val scope: CoroutineScope,
 ) {
