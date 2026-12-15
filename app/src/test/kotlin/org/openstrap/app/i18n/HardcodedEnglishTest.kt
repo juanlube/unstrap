@@ -113,6 +113,7 @@ class HardcodedEnglishTest {
             ("export/BackupFiles.kt" to "if") to "Matches the system's own No space error message",
             ("export/CsvBackups.kt" to "warn") to "Backup warnings for the diagnostics log",
             ("health/AutoHealthConnect.kt" to "guarded") to "Write names for the diagnostics log",
+            ("health/AutoHealthConnect.kt" to "contains") to "Matches provider quota error text, never displayed or translated",
             ("ui/dashboard/Narrative.kt" to "") to "The sleep contributors' keys, matched by SleepCopy.factors and never shown",
             ("ui/dashboard/Routes.kt" to "") to "The screens an open_metric link names, matched and never shown",
             ("ui/dashboard/Routes.kt" to "Calories") to "The name a saved detail stack knows Calories by, never shown",

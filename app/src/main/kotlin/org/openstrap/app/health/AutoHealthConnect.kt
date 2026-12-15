@@ -37,8 +37,10 @@ object AutoHealthConnect {
     /** Bound quota retries; WorkManager waits 15, 30, then 60 minutes. */
     const val MAX_QUOTA_RETRIES = 3
 
+    private const val MAX_ERROR_CAUSE_DEPTH = 8
+
     internal fun isRateLimited(error: Throwable): Boolean =
-        generateSequence(error) { it.cause }.take(8).any {
+        generateSequence(error) { it.cause }.take(MAX_ERROR_CAUSE_DEPTH).any {
             val message = it.message.orEmpty()
             message.contains("rate limited", ignoreCase = true) ||
                 message.contains("rate limit", ignoreCase = true) ||
