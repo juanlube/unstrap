@@ -44,12 +44,38 @@ jobs:
       # Here, where the debug build is compiled already.
       - name: Build debug APK
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleDebug -PdevApp
+
+      # Only our trusted same-repository development PR may use this dedicated key.
+      # Hosted runners' default debug keystores change; re-signing gives upgrades a stable certificate.
+      - name: Sign development APK with persistent key
+        if: ${{ github.repository == 'juanlube/unstrap' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/samsung-android13-connectivity' }}
+        env:
+          DEV_KEYSTORE_BASE64: ${{ secrets.UNSTRAP_DEV_KEYSTORE_BASE64 }}
+          DEV_KEYSTORE_PASSWORD: ${{ secrets.UNSTRAP_DEV_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$DEV_KEYSTORE_BASE64" ] || [ -z "$DEV_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Persistent development signing secrets are missing; refusing to publish an incompatible APK."
+            exit 1
+          fi
+          umask 077
+          KEYSTORE="$(mktemp "$RUNNER_TEMP/unstrap-dev.XXXXXX")"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf '%s' "$DEV_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          SIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$SIGNER" sign --ks "$KEYSTORE" --ks-type PKCS12 --ks-key-alias unstrap-dev \
+            --ks-pass env:DEV_KEYSTORE_PASSWORD --key-pass env:DEV_KEYSTORE_PASSWORD \
+            --out "$RUNNER_TEMP/unstrap-dev-signed.apk" "$APK"
+          "$SIGNER" verify --verbose --print-certs "$RUNNER_TEMP/unstrap-dev-signed.apk"
+          mv "$RUNNER_TEMP/unstrap-dev-signed.apk" "$APK"
 
       - uses: actions/upload-artifact@v7
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         with:
-          name: unstrap-debug
+          name: unstrap-dev
           path: app/build/outputs/apk/debug/app-debug.apk
 
   lint:

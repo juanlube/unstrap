@@ -286,6 +286,7 @@ class StrapManager(
             watchBattery(s)
             watchMtu(s)
             watchPings(s)
+            syncs.watchScheduled(this, s)
             watchSteps(s)
             watchDataAvailable(s)
             watchProfile(s)

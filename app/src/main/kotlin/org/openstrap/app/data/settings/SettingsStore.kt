@@ -170,8 +170,11 @@ data class QuietHours(val on: Boolean = false, val from: Int = 22 * 60, val to: 
 }
 
 /** The app's settings. Tests keep them in a store of their own ([of]). */
-class SettingsStore private constructor(private val store: DataStore<Preferences>) {
-    constructor(context: Context) : this(context.dataStore)
+class SettingsStore private constructor(
+    private val store: DataStore<Preferences>,
+    internal val defaultBackgroundSyncInterval: BackgroundSyncInterval = BackgroundSyncInterval.ORIGINAL,
+) {
+    constructor(context: Context) : this(context.dataStore, BackgroundSyncInterval.defaultFor(context.packageName))
 
     /** [f] of the settings, only when it changes: every write re-emits the whole store, whatever key it touched. */
     private fun <T> read(f: (Preferences) -> T): Flow<T> = store.data.map(f).distinctUntilChanged()
@@ -574,6 +577,16 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         }
     }
 
+    private val backgroundSyncKey = stringPreferencesKey(SettingsKeys.BACKGROUND_SYNC_INTERVAL)
+    val backgroundSyncInterval: Flow<BackgroundSyncInterval> = read { prefs ->
+        BackgroundSyncInterval.entries.firstOrNull { it.name == prefs[backgroundSyncKey] }
+            ?: defaultBackgroundSyncInterval
+    }
+
+    suspend fun setBackgroundSyncInterval(interval: BackgroundSyncInterval) {
+        store.edit { it[backgroundSyncKey] = interval.name }
+    }
+
     private val hcAuto = androidx.datastore.preferences.core.booleanPreferencesKey(SettingsKeys.HEALTH_CONNECT_AUTO)
     private val hcSynced = longPreferencesKey(SettingsKeys.HEALTH_CONNECT_SYNCED)
     private val hcStopped = stringPreferencesKey(SettingsKeys.HEALTH_CONNECT_AUTO_STOPPED)
@@ -943,6 +956,7 @@ object SettingsKeys {
     const val COMPANION_ASSOCIATION_ID = "companion_association_id"
     const val COMPANION_DECLINED = "companion_declined"
     const val HELD_DISCONNECTED = "held_disconnected"
+    const val BACKGROUND_SYNC_INTERVAL = "background_sync_interval"
     const val HEALTH_CONNECT_AUTO = "health_connect_auto"
     const val HEALTH_CONNECT_SYNCED = "health_connect_synced"
     const val HEALTH_CONNECT_AUTO_STOPPED = "health_connect_auto_stopped"
