@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -17,6 +18,7 @@ import org.openstrap.app.R
 import org.openstrap.app.data.catching
 import org.openstrap.app.i18n.Strings
 import org.openstrap.app.data.db.HealthDao
+import org.openstrap.app.data.settings.BackgroundSyncInterval
 import org.openstrap.app.data.settings.SettingsStore
 import org.openstrap.protocol.ChannelSession
 
@@ -121,6 +123,7 @@ internal class SyncCoordinator(
         scope.launch {
             delay(wait)
             if (link.activeSession !== s) return@launch
+            if (settings.backgroundSyncInterval.first() != BackgroundSyncInterval.ORIGINAL) return@launch
             val minute = catching { settings.lastSync(ACTIVITY_CURSOR) }.getOrNull()?.times(MILLIS_PER_SECOND)
             when {
                 workoutActive() -> log("sync: background sync skipped, a phone workout records")
@@ -128,6 +131,31 @@ internal class SyncCoordinator(
                 else -> enqueue(SyncTask.Full(SyncTask.Trigger.LOW_FREQUENCY))
             }
         }
+    }
+
+    /**
+     * A timer attached to the authenticated connection, cancelled when that connection ends.
+     * No wake lock or exact alarm: a sleeping Android process can run this later than the target.
+     */
+    fun watchScheduled(connectionScope: CoroutineScope, session: ChannelSession) = connectionScope.launch {
+        settings.backgroundSyncInterval.collectLatest { interval ->
+            if (interval == BackgroundSyncInterval.ORIGINAL) return@collectLatest
+            log("sync: scheduled target ${interval.minutes} min")
+            while (true) {
+                delay(SCHEDULE_CHECK_MS)
+                if (link.activeSession !== session) continue
+                if (running || workoutActive() || firmwareUpdating.value) continue
+                if (scheduledDue(interval)) {
+                    log("sync: scheduled history due")
+                    enqueue(SyncTask.Full(SyncTask.Trigger.SCHEDULED))
+                }
+            }
+        }
+    }
+
+    private suspend fun scheduledDue(interval: BackgroundSyncInterval): Boolean {
+        val full = syncRecord.value.lastSuccess ?: settings.strapSnapshot.first().lastSyncDone
+        return interval.due(clock(), full?.times(MILLIS_PER_SECOND), lastStartMs)
     }
 
     /** The strap pushed `11 <type>`: Zepp queues the types, and after a workout push a full sync too. */
@@ -148,6 +176,10 @@ internal class SyncCoordinator(
         val client = link.gatt
         if (s == null || client == null) return log("sync: $task dropped, not connected")
         if (firmwareUpdating.value) return log("sync: $task dropped, firmware update running")
+        if (task is SyncTask.Full && task.trigger == SyncTask.Trigger.SCHEDULED) {
+            val interval = settings.backgroundSyncInterval.first()
+            if (workoutActive() || !scheduledDue(interval)) return log("sync: scheduled task no longer due")
+        }
         if (task is SyncTask.Full && !task.forceAll && policy.mock(lastStartMs, clock())) {
             // Zepp shows 2 s of progress here (its mock sync). unstrap shows nothing, as nothing is synced.
             return log("sync: $task within 60 s of the last, nothing sent")
@@ -288,6 +320,7 @@ internal class SyncCoordinator(
         val WORKOUT_PUSHES = setOf(5, 6)
         /** The activity cursor, Zepp's device lastSyncTime for the background sync. */
         const val ACTIVITY_CURSOR = "gdsp_1"
+        const val SCHEDULE_CHECK_MS = 60_000L
         const val MILLIS_PER_SECOND = 1_000L
         const val SECONDS_PER_DAY = 86_400L
         /**
@@ -307,7 +340,7 @@ internal class SyncCoordinator(
 
 /** A queued sync: a full one, or the types a push named (Zepp's DemandGDSPStrategy). */
 internal sealed interface SyncTask {
-    enum class Trigger { DEVICE_CONNECTED, USER_ACTION, LOW_FREQUENCY, FIRMWARE_NOTIFICATION }
+    enum class Trigger { DEVICE_CONNECTED, USER_ACTION, LOW_FREQUENCY, FIRMWARE_NOTIFICATION, SCHEDULED }
 
     /** [forceAll]: Zepp's `gvn` after a workout push, which skips the 60 s mock. */
     data class Full(val trigger: Trigger, val forceAll: Boolean = false) : SyncTask

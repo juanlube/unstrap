@@ -16,6 +16,7 @@ import org.openstrap.app.data.catching
 import org.openstrap.app.data.settings.HealthConnectAuto
 import org.openstrap.app.data.settings.SettingsStore
 import org.openstrap.app.device.StrapController
+import org.openstrap.app.device.StrapManager
 import java.util.concurrent.TimeUnit
 
 /**
@@ -167,6 +168,7 @@ class HealthConnectAutoSync(
         val n = exporter.export(from, to)
         settings.setHealthConnectSynced(now)
         Log.i(TAG, "health connect: auto sync wrote $n records")
+        (strap as? StrapManager)?.log("health connect: auto sync wrote $n records")
     }
 
     /**
@@ -209,6 +211,7 @@ class HealthConnectAutoSync(
                 Log.w(TAG, "health connect: auto sync stopped writing $what: $e")
             } else {
                 Log.w(TAG, "health connect: auto sync of $what failed: $e")
+                (strap as? StrapManager)?.log("health connect: auto sync of $what failed: $e")
             }
         }
 

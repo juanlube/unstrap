@@ -86,4 +86,8 @@
     <string name="you_strap_restart_failed">无法重启手环。</string>
     <string name="you_error_no_answer">手环没有响应。请重试。</string>
     <string name="you_strap_row_off_body_note">摘下时震动提醒</string>
+    <string name="you_strap_sync_interval">后台同步间隔</string>
+    <string name="you_strap_sync_original">原始设置（手环唤醒信号）</string>
+    <string name="you_strap_sync_minutes">每 %1$d 分钟</string>
+    <string name="you_strap_sync_note">连接时，Android 可能在深度休眠期间延迟同步。手机运动记录或固件更新期间暂停同步。</string>
 </resources>

@@ -4,9 +4,28 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.openstrap.app.data.settings.BackgroundSyncInterval
 
 class SyncPolicyTest {
     private val now = 1_794_054_000_000L
+
+    @Test
+    fun scheduledIntervalUsesLatestFullOrAttemptAndOriginalStaysOff() {
+        val interval = BackgroundSyncInterval.FIFTEEN
+        assertTrue(interval.due(now, null, null))
+        assertFalse(interval.due(now, now - 899_999L, null))
+        assertTrue(interval.due(now, now - 900_000L, null))
+        assertFalse(interval.due(now, now - 900_000L, now - 60_000L))
+        assertFalse(BackgroundSyncInterval.ORIGINAL.due(now, null, null))
+        assertFalse(BackgroundSyncInterval.THIRTY.due(now, now - 900_000L, null))
+        assertTrue(BackgroundSyncInterval.SIXTY.due(now, now - 3_600_000L, null))
+    }
+
+    @Test
+    fun onlyDevelopmentAppDefaultsToFrequentSync() {
+        assertEquals(BackgroundSyncInterval.FIFTEEN, BackgroundSyncInterval.defaultFor("org.openstrap.app.dev"))
+        assertEquals(BackgroundSyncInterval.ORIGINAL, BackgroundSyncInterval.defaultFor("org.openstrap.app"))
+    }
 
     @Test
     fun everyTwelfthPingSyncs() {

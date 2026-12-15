@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.openstrap.app.BuildConfig
 import org.openstrap.app.R
 import org.openstrap.app.data.DayKey
 import org.openstrap.app.i18n.Strings
@@ -574,6 +575,16 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         }
     }
 
+    private val backgroundSyncKey = stringPreferencesKey(SettingsKeys.BACKGROUND_SYNC_INTERVAL)
+    val backgroundSyncInterval: Flow<BackgroundSyncInterval> = read { prefs ->
+        BackgroundSyncInterval.entries.firstOrNull { it.name == prefs[backgroundSyncKey] }
+            ?: BackgroundSyncInterval.defaultFor(BuildConfig.APPLICATION_ID)
+    }
+
+    suspend fun setBackgroundSyncInterval(interval: BackgroundSyncInterval) {
+        store.edit { it[backgroundSyncKey] = interval.name }
+    }
+
     private val hcAuto = androidx.datastore.preferences.core.booleanPreferencesKey(SettingsKeys.HEALTH_CONNECT_AUTO)
     private val hcSynced = longPreferencesKey(SettingsKeys.HEALTH_CONNECT_SYNCED)
     private val hcStopped = stringPreferencesKey(SettingsKeys.HEALTH_CONNECT_AUTO_STOPPED)
@@ -943,6 +954,7 @@ object SettingsKeys {
     const val COMPANION_ASSOCIATION_ID = "companion_association_id"
     const val COMPANION_DECLINED = "companion_declined"
     const val HELD_DISCONNECTED = "held_disconnected"
+    const val BACKGROUND_SYNC_INTERVAL = "background_sync_interval"
     const val HEALTH_CONNECT_AUTO = "health_connect_auto"
     const val HEALTH_CONNECT_SYNCED = "health_connect_synced"
     const val HEALTH_CONNECT_AUTO_STOPPED = "health_connect_auto_stopped"

@@ -22,6 +22,8 @@ import org.openstrap.app.ble.FoundDevice
 import org.openstrap.app.data.BackupRepository
 import org.openstrap.app.data.BackupResult
 import org.openstrap.app.data.catching
+import org.openstrap.app.BuildConfig
+import org.openstrap.app.data.settings.BackgroundSyncInterval
 import org.openstrap.app.data.settings.PairedDevice
 import org.openstrap.app.data.settings.SettingsStore
 import org.openstrap.app.device.CompanionLink
@@ -86,6 +88,14 @@ class DeviceViewModel(
     fun connect() = strap.connect()
     fun disconnect() = strap.disconnect()
     fun syncNow() = strap.syncNow()
+
+    val backgroundSyncInterval = settings.backgroundSyncInterval.stateIn(
+        viewModelScope, SharingStarted.Eagerly, BackgroundSyncInterval.defaultFor(BuildConfig.APPLICATION_ID),
+    )
+
+    fun setBackgroundSyncInterval(interval: BackgroundSyncInterval) = viewModelScope.launch {
+        settings.setBackgroundSyncInterval(interval)
+    }
 
     /** The strap's settings kept on the phone, as the Strap page's rows show them. */
     val buzzOnCalls: StateFlow<Boolean> = settings.buzzOnCalls.stateIn(viewModelScope, SharingStarted.Eagerly, false)

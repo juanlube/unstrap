@@ -135,4 +135,8 @@
     <!-- A strap command that got no answer. -->
     <string name="you_error_no_answer">The strap didn\'t answer. Try again.</string>
     <string name="you_strap_row_off_body_note">Buzzes when you take it off</string>
+    <string name="you_strap_sync_interval">Background sync interval</string>
+    <string name="you_strap_sync_original">Original (strap pings)</string>
+    <string name="you_strap_sync_minutes">Every %1$d min</string>
+    <string name="you_strap_sync_note">While connected, Android may delay sync in deep sleep. Sync pauses during a phone workout or firmware update.</string>
 </resources>

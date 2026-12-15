@@ -79,7 +79,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.openstrap.app.BuildConfig
 import org.openstrap.app.R
+import org.openstrap.app.data.settings.BackgroundSyncInterval
 import org.openstrap.app.device.BlePermissions
 import org.openstrap.app.device.ConnectionState
 import org.openstrap.app.device.SyncState
@@ -288,6 +290,7 @@ fun DeviceScreen(
         } else if (connection is ConnectionState.Disconnected || failed != null) item {
             HaloNote(stringResource(R.string.you_strap_away_note), variant = NoteVariant.Footnote)
         }
+        if (BuildConfig.APPLICATION_ID.endsWith(".dev")) item { BackgroundSyncRow(vm) }
         val connected = connection is ConnectionState.Connected
         // "As last read" only says something where a row has a value read from the strap.
         val anyRead = alarmsSummary(alarms) != null || healthAlertsSummary(alarms) != null
@@ -430,6 +433,30 @@ private fun KeepConnectedRow(vm: DeviceViewModel, keepConnected: KeepConnected, 
             }.onFailure { vm.showMessage(failed) }
         })
         else -> NavRow(title, on, icon = icon)
+    }
+}
+
+/** Development build: the target is best effort, rather than a wake-up alarm. */
+@Composable
+private fun BackgroundSyncRow(vm: DeviceViewModel) {
+    val interval by vm.backgroundSyncInterval.collectAsStateWithLifecycle()
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val options = BackgroundSyncInterval.entries.map { choice ->
+        val minutes = choice.minutes
+        if (minutes == null) stringResource(R.string.you_strap_sync_original)
+        else stringResource(R.string.you_strap_sync_minutes, minutes)
+    }
+    val title = stringResource(R.string.you_strap_sync_interval)
+    PageGroup {
+        NavRow(title, options[interval.ordinal], onClick = { choosing = true }, divider = false)
+    }
+    if (choosing) {
+        RadioSheet(
+            title, options, interval.ordinal,
+            onSave = { vm.setBackgroundSyncInterval(BackgroundSyncInterval.entries[it]); choosing = false },
+            onDismiss = { choosing = false },
+            note = stringResource(R.string.you_strap_sync_note),
+        )
     }
 }
 
